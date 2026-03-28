@@ -1,0 +1,335 @@
+@import "tailwindcss";
+
+/* ============================================
+   QUANTUM VISUAL SIMULATOR — DESIGN SYSTEM
+   Aesthetic: Retro-Futuristic Quantum Lab
+   Fonts: Space Mono (code/display) + DM Sans (body)
+   Fonts loaded via <link> in layout.tsx
+   ============================================ */
+
+@theme {
+  --color-void: #06060b;
+  --color-surface: #0d0d14;
+  --color-surface-raised: #13131e;
+  --color-surface-overlay: rgba(16, 16, 26, 0.75);
+  --color-border-subtle: rgba(255, 255, 255, 0.06);
+  --color-border-glow: rgba(0, 255, 170, 0.15);
+
+  --color-quantum-green: #00ffaa;
+  --color-quantum-blue: #00b4ff;
+  --color-quantum-pink: #ff3c8e;
+  --color-quantum-amber: #ffbe0b;
+  --color-quantum-violet: #9b5de5;
+
+  --color-text-primary: #e8e8f0;
+  --color-text-secondary: #7a7a8e;
+  --color-text-dim: #4a4a5a;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background-color: var(--color-void);
+    color: var(--color-text-primary);
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(0, 255, 170, 0.25);
+    color: #fff;
+  }
+}
+
+/* ============================================
+   GLASSMORPHIC PANELS
+   ============================================ */
+.glass-panel {
+  background: var(--color-surface-overlay);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.03) inset,
+    0 8px 40px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+.glass-panel:hover {
+  border-color: var(--color-border-glow);
+  box-shadow:
+    0 0 0 1px rgba(0, 255, 170, 0.05) inset,
+    0 12px 50px rgba(0, 0, 0, 0.5),
+    0 0 30px rgba(0, 255, 170, 0.03);
+}
+
+/* ============================================
+    TYPOGRAPHY
+   ============================================ */
+.font-mono {
+  font-family: 'Space Mono', monospace !important;
+}
+
+.text-gradient-hero {
+  background: linear-gradient(135deg, #fff 0%, var(--color-quantum-green) 50%, var(--color-quantum-blue) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.text-gradient-green {
+  background: linear-gradient(135deg, var(--color-quantum-green), var(--color-quantum-blue));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.text-glow {
+  text-shadow: 0 0 20px rgba(0, 255, 170, 0.3), 0 0 60px rgba(0, 255, 170, 0.1);
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+
+/* Staggered Fade Up (used for page entrance) */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  opacity: 0;
+}
+
+/* Scale In */
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.animate-scale-in {
+  animation: scaleIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  opacity: 0;
+}
+
+/* Pulse Glow */
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 15px rgba(0,255,170,0.15); }
+  50%      { box-shadow: 0 0 30px rgba(0,255,170,0.3), 0 0 60px rgba(0,255,170,0.1); }
+}
+.animate-pulse-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
+
+/* Orbit (for decorative elements) */
+@keyframes orbit {
+  from { transform: rotate(0deg) translateX(120px) rotate(0deg); }
+  to   { transform: rotate(360deg) translateX(120px) rotate(-360deg); }
+}
+.animate-orbit {
+  animation: orbit 20s linear infinite;
+}
+
+/* Floating Blob */
+@keyframes floatBlob {
+  0%   { transform: translate(0, 0) scale(1) rotate(0deg); }
+  33%  { transform: translate(30px, -40px) scale(1.05) rotate(120deg); }
+  66%  { transform: translate(-20px, 30px) scale(0.95) rotate(240deg); }
+  100% { transform: translate(0, 0) scale(1) rotate(360deg); }
+}
+.animate-float-blob {
+  animation: floatBlob 25s ease-in-out infinite;
+}
+
+/* Shimmer Line */
+@keyframes shimmer {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* Scan Line (retro effect) */
+@keyframes scanline {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+/* ============================================
+   GRAIN OVERLAY (texture/atmosphere)
+   ============================================ */
+.grain-overlay::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px;
+}
+
+/* ============================================
+   GRID BACKGROUND (subtle quantum grid)
+   ============================================ */
+.quantum-grid-bg {
+  background-image:
+    linear-gradient(rgba(0,255,170,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,170,0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+/* ============================================
+   BUTTONS
+   ============================================ */
+.btn-quantum {
+  position: relative;
+  padding: 0.875rem 2rem;
+  border: none;
+  border-radius: 12px;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-void);
+  background: var(--color-quantum-green);
+  cursor: pointer;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 20px rgba(0,255,170,0.2), 0 4px 15px rgba(0,0,0,0.3);
+}
+
+.btn-quantum:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 0 40px rgba(0,255,170,0.35), 0 8px 25px rgba(0,0,0,0.4);
+}
+
+.btn-quantum:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-quantum:disabled {
+  background: var(--color-surface-raised);
+  color: var(--color-text-dim);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Shimmer effect on button */
+.btn-quantum::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+  animation: shimmer 3s ease-in-out infinite;
+}
+
+/* ============================================
+   BADGE/CHIP
+   ============================================ */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid var(--color-border-subtle);
+  background: rgba(0,255,170,0.06);
+  color: var(--color-quantum-green);
+}
+
+.chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-quantum-green);
+  box-shadow: 0 0 8px var(--color-quantum-green);
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+/* ============================================
+   SCROLLBAR
+   ============================================ */
+::-webkit-scrollbar {
+  width: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 255, 170, 0.2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 255, 170, 0.4);
+}
+
+/* ============================================
+   MISC UTILITIES
+   ============================================ */
+.border-glow-green {
+  border-color: rgba(0, 255, 170, 0.2);
+}
+.border-glow-blue {
+  border-color: rgba(0, 180, 255, 0.2);
+}
+.border-glow-pink {
+  border-color: rgba(255, 60, 142, 0.2);
+}
+.border-glow-amber {
+  border-color: rgba(255, 190, 11, 0.2);
+}
+
+/* Animated underline for nav links */
+.nav-link {
+  position: relative;
+}
+.nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: var(--color-quantum-green);
+  border-radius: 999px;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 8px rgba(0,255,170,0.4);
+}
+.nav-link:hover::after {
+  width: 100%;
+}
+
+/* Steps indicator */
+.step-number {
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.7rem;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(0,255,170,0.1);
+  color: var(--color-quantum-green);
+  border: 1px solid rgba(0,255,170,0.2);
+  flex-shrink: 0;
+}

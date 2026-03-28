@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Visual Simulator</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Plotly -->
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <!-- Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet"/>
+</head>
+<body>
+    <div class="app-background">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+    
+    <main class="container">
+        <!-- Sidebar -->
+        <aside class="glass-panel sidebar">
+            <div class="logo">
+                <i class="ri-slow-winds-line glow-icon"></i>
+                <h1>QuantumSimulator</h1>
+            </div>
+            
+            <div class="control-group">
+                <h3>Protocols & Algorithms</h3>
+                <div class="algorithm-list" id="algorithm-list">
+                    <!-- Injected by JS -->
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>Simulation Settings</h3>
+                <label>Shots: <span id="shots-val">1024</span></label>
+                <input type="range" id="shots-slider" min="1" max="8192" value="1024" step="1">
+                <button id="btn-simulate" class="btn-primary" disabled>
+                    <i class="ri-play-fill"></i> Run Simulation
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <section class="workspace">
+            <header class="glass-panel header">
+                <h2 id="current-algo-title">Select an Algorithm</h2>
+                <p id="current-algo-desc">Run a simulation to view quantum state evolution and measurement outcomes.</p>
+            </header>
+            
+            <div class="visualization-grid">
+                <!-- Bloch Spheres -->
+                <div class="glass-panel canvas-container bloch-panel">
+                    <h3><i class="ri-planet-line"></i> Bloch Spheres (State Vector)</h3>
+                    <div id="bloch-spheres" class="bloch-grid">
+                        <p class="placeholder-text">Awaiting simulation data...</p>
+                    </div>
+                </div>
+
+                <!-- Probability Histogram -->
+                <div class="glass-panel canvas-container prob-panel">
+                    <h3><i class="ri-bar-chart-2-fill"></i> Measurement Probabilities</h3>
+                    <div id="prob-histogram" class="chart-container">
+                        <!-- Plotly container -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Logs Panel -->
+            <div class="glass-panel console-panel">
+                <h3><i class="ri-terminal-box-line"></i> Simulation Log</h3>
+                <div id="console-output" class="console">
+                    > System initialized. Awaiting API connection...<br>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
