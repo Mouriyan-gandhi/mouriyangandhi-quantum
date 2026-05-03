@@ -93,7 +93,7 @@ function AxisLines() {
 
 /* ─── Axis Labels ─── */
 function AxisLabels() {
-  const labelStyle = { fontSize: 0.12, color: "#7a7a8e", anchorX: "center" as const, anchorY: "middle" as const, font: "/fonts/SpaceMono-Bold.ttf" };
+  const labelStyle = { fontSize: 0.12, color: "#7a7a8e", anchorX: "center" as const, anchorY: "middle" as const };
   return (
     <>
       <Text position={[0, 1.5, 0]} {...labelStyle}>|0⟩</Text>
