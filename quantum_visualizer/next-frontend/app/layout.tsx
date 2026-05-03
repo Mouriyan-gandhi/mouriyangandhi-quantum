@@ -3,8 +3,8 @@ import "./globals.css";
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: "Q-Sim | Quantum Visual Simulator",
-  description: "Learn quantum computing through interactive 3D simulations. Built for the next generation.",
+  title: "QuantumQuest | Learn Quantum Computing Through Play",
+  description: "Master quantum computing through story-driven challenges, interactive 3D Bloch sphere simulations, and gamified learning. Built with Qiskit + Next.js.",
 };
 
 function BackgroundEffects() {
@@ -29,6 +29,8 @@ function BackgroundEffects() {
 
 function Navigation() {
   const links = [
+    { href: '/quest', label: '🗺️ Quest', color: 'text-quantum-green' },
+    { href: '/playground', label: '🔧 Sandbox', color: 'text-quantum-violet' },
     { href: '/simulations/bell-state', label: 'Bell State', color: 'text-quantum-pink' },
     { href: '/simulations/teleportation', label: 'Teleport', color: 'text-quantum-amber' },
     { href: '/simulations/grover', label: "Grover's", color: 'text-quantum-green' },
@@ -43,7 +45,7 @@ function Navigation() {
             <span className="font-mono font-bold text-quantum-green text-sm">Q</span>
           </div>
           <span className="font-mono font-bold text-lg tracking-tight">
-            Q-Sim<span className="text-quantum-green">.</span>
+            Quantum<span className="text-quantum-green">Quest</span>
           </span>
         </Link>
         
@@ -86,7 +88,7 @@ export default function RootLayout({
         <footer className="w-full border-t border-border-subtle py-6 px-6">
           <div className="max-w-7xl mx-auto flex justify-between items-center text-text-dim text-xs font-mono">
             <span>Built with Qiskit + Next.js</span>
-            <span>Quantum Visual Simulator v2.0</span>
+            <span>QuantumQuest v3.0</span>
           </div>
         </footer>
       </body>

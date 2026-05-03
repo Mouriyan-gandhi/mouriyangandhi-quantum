@@ -1,0 +1,257 @@
+"use client";
+
+import React, { useRef, useMemo } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls, Text } from "@react-three/drei";
+import * as THREE from "three";
+
+/* ─── Translucent Sphere Shell ─── */
+function TranslucentSphere() {
+  const geo = useMemo(() => new THREE.SphereGeometry(0.99, 32, 32), []);
+  return (
+    <mesh geometry={geo}>
+      <meshStandardMaterial
+        color="#aaccff"
+        transparent
+        opacity={0.08}
+        metalness={0.3}
+        roughness={0.1}
+        side={THREE.DoubleSide}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
+/* ─── Wireframe Sphere ─── */
+function WireframeSphere() {
+  const geo = useMemo(() => new THREE.SphereGeometry(1, 32, 16), []);
+  return (
+    <mesh geometry={geo}>
+      <meshBasicMaterial wireframe color="#ffffff" transparent opacity={0.05} />
+    </mesh>
+  );
+}
+
+/* ─── Equator Circles ─── */
+function EquatorCircle({ axis, color = "#ffffff", opacity = 0.1 }: { axis: "xy" | "xz" | "yz"; color?: string; opacity?: number }) {
+  const positions = useMemo(() => {
+    const pts = new Float32Array(65 * 3);
+    for (let i = 0; i <= 64; i++) {
+      const t = (i / 64) * Math.PI * 2;
+      let x = 0, y = 0, z = 0;
+      if (axis === "xy") { x = Math.cos(t); y = Math.sin(t); }
+      if (axis === "xz") { x = Math.cos(t); z = Math.sin(t); }
+      if (axis === "yz") { y = Math.cos(t); z = Math.sin(t); }
+      pts[i * 3] = x;
+      pts[i * 3 + 1] = y;
+      pts[i * 3 + 2] = z;
+    }
+    return pts;
+  }, [axis]);
+  
+  return (
+    <line>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial color={color} transparent opacity={opacity} />
+    </line>
+  );
+}
+
+/* ─── Axis Lines ─── */
+function NativeLine({ points, color, opacity }: { points: [number, number, number][]; color: string; opacity: number }) {
+  const positions = useMemo(() => {
+    const pts = new Float32Array(points.length * 3);
+    points.forEach((p, i) => {
+      pts[i*3] = p[0];
+      pts[i*3+1] = p[1];
+      pts[i*3+2] = p[2];
+    });
+    return pts;
+  }, [points]);
+  return (
+    <line>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial color={color} transparent opacity={opacity} />
+    </line>
+  );
+}
+
+function AxisLines() {
+  return (
+    <>
+      <NativeLine points={[[0, -1.3, 0], [0, 1.3, 0]]} color="#ffffff" opacity={0.15} />
+      <NativeLine points={[[-1.3, 0, 0], [1.3, 0, 0]]} color="#ffffff" opacity={0.08} />
+      <NativeLine points={[[0, 0, -1.3], [0, 0, 1.3]]} color="#ffffff" opacity={0.08} />
+    </>
+  );
+}
+
+/* ─── Axis Labels ─── */
+function AxisLabels() {
+  const labelStyle = { fontSize: 0.12, color: "#7a7a8e", anchorX: "center" as const, anchorY: "middle" as const, font: "/fonts/SpaceMono-Bold.ttf" };
+  return (
+    <>
+      <Text position={[0, 1.5, 0]} {...labelStyle}>|0⟩</Text>
+      <Text position={[0, -1.5, 0]} {...labelStyle}>|1⟩</Text>
+      <Text position={[1.5, 0, 0]} {...labelStyle}>|+⟩</Text>
+      <Text position={[-1.5, 0, 0]} {...labelStyle}>|-⟩</Text>
+      <Text position={[0, 0, 1.5]} {...labelStyle}>|i⟩</Text>
+      <Text position={[0, 0, -1.5]} {...labelStyle}>|-i⟩</Text>
+    </>
+  );
+}
+
+/* ─── State Vector Arrow ─── */
+function StateVector({ target, color = "#00ffaa" }: { target: [number, number, number]; color?: string }) {
+  const arrowRef = useRef<THREE.Group>(null);
+  const currentPos = useRef(new THREE.Vector3(0, 1, 0));
+  const targetVec = useMemo(() => new THREE.Vector3(...target), [target]);
+
+  useFrame(() => {
+    currentPos.current.lerp(targetVec, 0.06);
+    const pos = currentPos.current;
+    if (!arrowRef.current) return;
+
+    // Point the group toward the current position
+    arrowRef.current.lookAt(pos);
+    const len = pos.length();
+    arrowRef.current.scale.set(1, 1, len);
+  });
+
+  return (
+    <group>
+      {/* Animated line from origin to state */}
+      <AnimatedLine target={target} color={color} />
+      {/* Glowing tip */}
+      <AnimatedTip target={target} color={color} />
+      {/* Ghost trail glow */}
+      <AnimatedGlow target={target} color={color} />
+    </group>
+  );
+}
+
+function AnimatedLine({ target, color }: { target: [number, number, number]; color: string }) {
+  const ref = useRef<any>(null);
+  const currentPos = useRef(new THREE.Vector3(0, 1, 0));
+  const targetVec = useMemo(() => new THREE.Vector3(...target), [target]);
+
+  useFrame(() => {
+    currentPos.current.lerp(targetVec, 0.06);
+    if (ref.current) {
+      const positions = ref.current.geometry.attributes.position;
+      positions.setXYZ(1, currentPos.current.x, currentPos.current.y, currentPos.current.z);
+      positions.needsUpdate = true;
+    }
+  });
+
+  return (
+    <line ref={ref}>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          args={[new Float32Array([0, 0, 0, target[0], target[1], target[2]]), 3]}
+          count={2}
+        />
+      </bufferGeometry>
+      <lineBasicMaterial color={color} linewidth={3} transparent opacity={0.9} />
+    </line>
+  );
+}
+
+function AnimatedTip({ target, color }: { target: [number, number, number]; color: string }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const currentPos = useRef(new THREE.Vector3(0, 1, 0));
+  const targetVec = useMemo(() => new THREE.Vector3(...target), [target]);
+
+  useFrame(() => {
+    currentPos.current.lerp(targetVec, 0.06);
+    if (ref.current) {
+      ref.current.position.copy(currentPos.current);
+    }
+  });
+
+  return (
+    <mesh ref={ref} position={target}>
+      <sphereGeometry args={[0.08, 32, 32]} />
+      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={2} roughness={0.2} />
+    </mesh>
+  );
+}
+
+function AnimatedGlow({ target, color }: { target: [number, number, number]; color: string }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const currentPos = useRef(new THREE.Vector3(0, 1, 0));
+  const targetVec = useMemo(() => new THREE.Vector3(...target), [target]);
+
+  useFrame(() => {
+    currentPos.current.lerp(targetVec, 0.06);
+    if (ref.current) {
+      ref.current.position.copy(currentPos.current);
+    }
+  });
+
+  return (
+    <mesh ref={ref} position={target}>
+      <sphereGeometry args={[0.16, 32, 32]} />
+      <meshBasicMaterial color={color} transparent opacity={0.3} blending={THREE.AdditiveBlending} />
+    </mesh>
+  );
+}
+
+/* ─── Main Component ─── */
+interface BlochSphere3DProps {
+  blochVector: { x: number; y: number; z: number };
+  color?: string;
+  label?: string;
+  size?: number;
+}
+
+export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = "Q0", size = 240 }: BlochSphere3DProps) {
+  // Map Bloch vector: Qiskit uses (x,y,z) where z is |0⟩-|1⟩ axis
+  // Three.js Y-up: map z→y, y→z, x→x
+  const target: [number, number, number] = [blochVector.x, blochVector.z, blochVector.y];
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div
+        style={{ width: size, height: size }}
+        className="rounded-2xl overflow-hidden border border-border-subtle bg-void/50"
+      >
+        <Canvas
+          camera={{ position: [1.8, 1.4, 1.8], fov: 40 }}
+          gl={{ alpha: true, antialias: true }}
+          style={{ background: "transparent" }}
+        >
+          <ambientLight intensity={0.5} />
+          <pointLight position={[10, 10, 10]} intensity={0.5} />
+          <pointLight position={[-10, -10, -10]} intensity={0.2} />
+
+          <TranslucentSphere />
+          <WireframeSphere />
+          <EquatorCircle axis="xz" color="#00ffaa" opacity={0.08} />
+          <EquatorCircle axis="xy" color="#00b4ff" opacity={0.06} />
+          <EquatorCircle axis="yz" color="#ff3c8e" opacity={0.06} />
+          <AxisLines />
+          <AxisLabels />
+          <StateVector target={target} color={color} />
+
+          <OrbitControls
+            enableZoom={true}
+            enablePan={false}
+            minDistance={2.5}
+            maxDistance={6}
+            autoRotate
+            autoRotateSpeed={0.5}
+            dampingFactor={0.1}
+          />
+        </Canvas>
+      </div>
+      <span className="font-mono text-xs text-text-dim">{label}</span>
+    </div>
+  );
+}

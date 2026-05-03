@@ -5,6 +5,7 @@ import numpy as np
 from qiskit import QuantumCircuit, transpile
 from qiskit_aer import Aer
 from qiskit.quantum_info import Statevector, partial_trace, DensityMatrix
+from typing import List, Optional
 
 app = FastAPI()
 
@@ -20,155 +21,341 @@ class SimulationRequest(BaseModel):
     algorithm: str
     shots: int = 1024
 
+class GateOp(BaseModel):
+    gate: str  # H, X, Y, Z, CX, CZ, T, S, RX, RY, RZ
+    qubits: List[int]
+    param: Optional[float] = None
+
+class CustomCircuitRequest(BaseModel):
+    gates: List[GateOp]
+    num_qubits: int = 2
+    shots: int = 1024
+
+class ChallengeCheckRequest(BaseModel):
+    gates: List[GateOp]
+    num_qubits: int = 1
+    target_vector: dict  # {x, y, z}
+
+# ─── Pauli matrices ───
+X_MAT = np.array([[0, 1], [1, 0]])
+Y_MAT = np.array([[0, -1j], [1j, 0]])
+Z_MAT = np.array([[1, 0], [0, -1]])
+
 def get_bloch_vectors(statevector, num_qubits):
     bloch_vectors = []
-    
-    # Define Pauli matrices
-    X = np.array([[0, 1], [1, 0]])
-    Y = np.array([[0, -1j], [1j, 0]])
-    Z = np.array([[1, 0], [0, -1]])
-    
     for i in range(num_qubits):
         trace_over = [q for q in range(num_qubits) if q != i]
         if len(trace_over) > 0:
             rho = partial_trace(statevector, trace_over).data
         else:
             rho = DensityMatrix(statevector).data
-            
-        x = np.real(np.trace(rho @ X))
-        y = np.real(np.trace(rho @ Y))
-        z = np.real(np.trace(rho @ Z))
-        
+        x = np.real(np.trace(rho @ X_MAT))
+        y = np.real(np.trace(rho @ Y_MAT))
+        z = np.real(np.trace(rho @ Z_MAT))
         bloch_vectors.append({
             'qubit': i,
             'x': round(float(x), 4),
             'y': round(float(y), 4),
             'z': round(float(z), 4)
         })
-        
     return bloch_vectors
+
+def build_algorithm_circuit(algo):
+    """Returns (state_circuit, measure_circuit, num_qubits, gate_sequence)"""
+    gate_sequence = []
+    
+    if algo == "bell_state":
+        num_qubits = 2
+        qc = QuantumCircuit(2, 2)
+        qc.h(0); gate_sequence.append({"gate": "H", "qubits": [0]})
+        qc.cx(0, 1); gate_sequence.append({"gate": "CNOT", "qubits": [0, 1]})
+        state_qc = qc.copy()
+        qc.measure([0, 1], [0, 1])
+        return state_qc, qc, num_qubits, gate_sequence
+        
+    elif algo == "quantum_teleportation":
+        num_qubits = 3
+        qc = QuantumCircuit(3, 3)
+        qc.h(0); gate_sequence.append({"gate": "H", "qubits": [0]})
+        qc.h(1); gate_sequence.append({"gate": "H", "qubits": [1]})
+        qc.cx(1, 2); gate_sequence.append({"gate": "CNOT", "qubits": [1, 2]})
+        qc.cx(0, 1); gate_sequence.append({"gate": "CNOT", "qubits": [0, 1]})
+        qc.h(0); gate_sequence.append({"gate": "H", "qubits": [0]})
+        state_qc = qc.copy()
+        qc.measure([0, 1], [0, 1])
+        qc.cx(1, 2); gate_sequence.append({"gate": "CNOT", "qubits": [1, 2]})
+        qc.cz(0, 2); gate_sequence.append({"gate": "CZ", "qubits": [0, 2]})
+        qc.measure(2, 2)
+        return state_qc, qc, num_qubits, gate_sequence
+        
+    elif algo == "grovers_search":
+        num_qubits = 2
+        qc = QuantumCircuit(2, 2)
+        qc.h([0, 1]); gate_sequence.append({"gate": "H", "qubits": [0, 1]})
+        qc.cz(0, 1); gate_sequence.append({"gate": "CZ (Oracle)", "qubits": [0, 1]})
+        qc.h([0, 1]); gate_sequence.append({"gate": "H", "qubits": [0, 1]})
+        qc.z([0, 1]); gate_sequence.append({"gate": "Z", "qubits": [0, 1]})
+        qc.cz(0, 1); gate_sequence.append({"gate": "CZ (Diffuser)", "qubits": [0, 1]})
+        qc.h([0, 1]); gate_sequence.append({"gate": "H", "qubits": [0, 1]})
+        state_qc = qc.copy()
+        qc.measure([0, 1], [0, 1])
+        return state_qc, qc, num_qubits, gate_sequence
+        
+    elif algo == "qft":
+        num_qubits = 3
+        qc = QuantumCircuit(3, 3)
+        qc.x(0); gate_sequence.append({"gate": "X", "qubits": [0]})
+        qc.h(2); gate_sequence.append({"gate": "H", "qubits": [2]})
+        qc.cp(np.pi/2, 1, 2); gate_sequence.append({"gate": "CP(π/2)", "qubits": [1, 2]})
+        qc.cp(np.pi/4, 0, 2); gate_sequence.append({"gate": "CP(π/4)", "qubits": [0, 2]})
+        qc.h(1); gate_sequence.append({"gate": "H", "qubits": [1]})
+        qc.cp(np.pi/2, 0, 1); gate_sequence.append({"gate": "CP(π/2)", "qubits": [0, 1]})
+        qc.h(0); gate_sequence.append({"gate": "H", "qubits": [0]})
+        qc.swap(0, 2); gate_sequence.append({"gate": "SWAP", "qubits": [0, 2]})
+        state_qc = qc.copy()
+        qc.measure([0, 1, 2], [0, 1, 2])
+        return state_qc, qc, num_qubits, gate_sequence
+    
+    return None, None, 0, []
+
+def apply_gate_to_circuit(qc, gate_op):
+    """Apply a single gate operation to a quantum circuit."""
+    g = gate_op.gate.upper()
+    qubits = gate_op.qubits
+    param = gate_op.param
+    
+    if g == "H":
+        qc.h(qubits[0])
+    elif g == "X":
+        qc.x(qubits[0])
+    elif g == "Y":
+        qc.y(qubits[0])
+    elif g == "Z":
+        qc.z(qubits[0])
+    elif g == "T":
+        qc.t(qubits[0])
+    elif g == "S":
+        qc.s(qubits[0])
+    elif g in ("CX", "CNOT"):
+        qc.cx(qubits[0], qubits[1])
+    elif g == "CZ":
+        qc.cz(qubits[0], qubits[1])
+    elif g == "RX" and param is not None:
+        qc.rx(param, qubits[0])
+    elif g == "RY" and param is not None:
+        qc.ry(param, qubits[0])
+    elif g == "RZ" and param is not None:
+        qc.rz(param, qubits[0])
+    elif g == "SWAP":
+        qc.swap(qubits[0], qubits[1])
+
+# ─── ENDPOINTS ───
 
 @app.get("/algorithms")
 def get_algorithms():
     return {
         "algorithms": [
-            {
-                "id": "bell_state",
-                "name": "Bell State (Entanglement)",
-                "description": "Creates a maximally entangled state between 2 qubits.",
-                "qubits": 2
-            },
-            {
-                "id": "quantum_teleportation",
-                "name": "Quantum Teleportation",
-                "description": "Teleports a quantum state from one qubit to another using entanglement.",
-                "qubits": 3
-            },
-            {
-                "id": "grovers_search",
-                "name": "Grover's Search (2 Qubits)",
-                "description": "Uses quantum amplitude amplification to find a marked state (|11>).",
-                "qubits": 2
-            },
-            {
-                "id": "qft",
-                "name": "Quantum Fourier Transform",
-                "description": "Transforms a quantum state into its basis frequency domain representations.",
-                "qubits": 3
-            }
+            {"id": "bell_state", "name": "Bell State (Entanglement)", "description": "Creates a maximally entangled state between 2 qubits.", "qubits": 2},
+            {"id": "quantum_teleportation", "name": "Quantum Teleportation", "description": "Teleports a quantum state from one qubit to another using entanglement.", "qubits": 3},
+            {"id": "grovers_search", "name": "Grover's Search (2 Qubits)", "description": "Uses quantum amplitude amplification to find a marked state (|11>).", "qubits": 2},
+            {"id": "qft", "name": "Quantum Fourier Transform", "description": "Transforms a quantum state into its basis frequency domain representations.", "qubits": 3}
         ]
     }
 
 @app.post("/simulate")
 def simulate(req: SimulationRequest):
-    algo = req.algorithm
-    shots = req.shots
-    
-    qc = None
-    num_qubits = 1
-    
     try:
-        if algo == "bell_state":
-            num_qubits = 2
-            qc = QuantumCircuit(2, 2)
-            qc.h(0)
-            qc.cx(0, 1)
-            state_qc = qc.copy()
-            qc.measure([0, 1], [0, 1])
-            
-        elif algo == "quantum_teleportation":
-            num_qubits = 3
-            qc = QuantumCircuit(3, 3)
-            # Prepare state to teleport: |+>
-            qc.h(0)
-            # Entangle 1 and 2
-            qc.h(1)
-            qc.cx(1, 2)
-            # Teleportation
-            qc.cx(0, 1)
-            qc.h(0)
-            
-            state_qc = qc.copy()
-            
-            qc.measure([0, 1], [0, 1])
-            qc.cx(1, 2)
-            qc.cz(0, 2)
-            qc.measure(2, 2)
-            
-        elif algo == "grovers_search":
-            num_qubits = 2
-            qc = QuantumCircuit(2, 2)
-            qc.h([0, 1])
-            qc.cz(0, 1) # Oracle for 11
-            qc.h([0, 1])
-            qc.z([0, 1]) # Diffuser
-            qc.cz(0, 1)
-            qc.h([0, 1])
-            
-            state_qc = qc.copy()
-            qc.measure([0, 1], [0, 1])
-            
-        elif algo == "qft":
-            num_qubits = 3
-            qc = QuantumCircuit(3, 3)
-            qc.x(0) # Prepare |001> input state
-            
-            # QFT circuit
-            qc.h(2)
-            qc.cp(np.pi/2, 1, 2)
-            qc.cp(np.pi/4, 0, 2)
-            qc.h(1)
-            qc.cp(np.pi/2, 0, 1)
-            qc.h(0)
-            qc.swap(0, 2)
-            
-            state_qc = qc.copy()
-            qc.measure([0, 1, 2], [0, 1, 2])
-            
-        else:
-            return {"error": "Unknown algorithm"}
-
-        # Run statevector simulation (for Bloch spheres)
+        state_qc, measure_qc, num_qubits, _ = build_algorithm_circuit(req.algorithm)
+        if state_qc is None:
+            return {"error": "Unknown algorithm", "success": False}
+        
+        # Statevector simulation
         sv_backend = Aer.get_backend('statevector_simulator')
         sv_job = sv_backend.run(transpile(state_qc, sv_backend))
         statevector = sv_job.result().get_statevector(state_qc)
         bloch_vectors = get_bloch_vectors(statevector, num_qubits)
         
-        # Run QASM simulation for probabilities
+        # QASM simulation
         qasm_backend = Aer.get_backend('qasm_simulator')
-        qasm_job = qasm_backend.run(transpile(qc, qasm_backend), shots=shots)
-        counts = qasm_job.result().get_counts(qc)
-        
-        # Sort and get probabilities
+        qasm_job = qasm_backend.run(transpile(measure_qc, qasm_backend), shots=req.shots)
+        counts = qasm_job.result().get_counts(measure_qc)
         total = sum(counts.values())
         probabilities = {k: v / total for k, v in sorted(counts.items())}
         
         return {
-            "algorithm": algo,
+            "algorithm": req.algorithm,
             "probabilities": probabilities,
             "bloch_vectors": bloch_vectors,
             "num_qubits": num_qubits,
             "success": True
+        }
+    except Exception as e:
+        return {"error": str(e), "success": False}
+
+@app.post("/simulate-steps")
+def simulate_steps(req: SimulationRequest):
+    """Returns intermediate Bloch vectors after each gate application."""
+    try:
+        _, measure_qc, num_qubits, gate_sequence = build_algorithm_circuit(req.algorithm)
+        if measure_qc is None:
+            return {"error": "Unknown algorithm", "success": False}
+        
+        sv_backend = Aer.get_backend('statevector_simulator')
+        steps = []
+        
+        # Initial state (all |0⟩)
+        init_qc = QuantumCircuit(num_qubits)
+        sv_job = sv_backend.run(transpile(init_qc, sv_backend))
+        sv = sv_job.result().get_statevector(init_qc)
+        bloch = get_bloch_vectors(sv, num_qubits)
+        steps.append({
+            "step": 0,
+            "gate_name": "Initial |0⟩",
+            "gate_qubits": list(range(num_qubits)),
+            "bloch_vectors": bloch,
+            "probabilities": {"0" * num_qubits: 1.0}
+        })
+        
+        # Build circuit step by step
+        qc = QuantumCircuit(num_qubits)
+        for i, gate_info in enumerate(gate_sequence):
+            # Apply gate
+            g = gate_info["gate"]
+            qs = gate_info["qubits"]
+            
+            if "CNOT" in g or "CX" in g:
+                qc.cx(qs[0], qs[1])
+            elif "CZ" in g:
+                qc.cz(qs[0], qs[1])
+            elif g == "H":
+                for q in qs:
+                    qc.h(q)
+            elif g == "X":
+                for q in qs:
+                    qc.x(q)
+            elif g == "Z":
+                for q in qs:
+                    qc.z(q)
+            elif "CP" in g:
+                angle = np.pi/2 if "π/2" in g else np.pi/4
+                qc.cp(angle, qs[0], qs[1])
+            elif g == "SWAP":
+                qc.swap(qs[0], qs[1])
+            
+            # Get statevector after this gate
+            sv_job = sv_backend.run(transpile(qc.copy(), sv_backend))
+            sv = sv_job.result().get_statevector()
+            bloch = get_bloch_vectors(sv, num_qubits)
+            
+            # Calculate probabilities from statevector
+            probs = {}
+            sv_array = np.array(sv)
+            for j in range(2**num_qubits):
+                state_label = format(j, f'0{num_qubits}b')
+                prob = float(abs(sv_array[j])**2)
+                if prob > 1e-10:
+                    probs[state_label] = round(prob, 6)
+            
+            steps.append({
+                "step": i + 1,
+                "gate_name": g,
+                "gate_qubits": qs,
+                "bloch_vectors": bloch,
+                "probabilities": probs
+            })
+        
+        return {"steps": steps, "num_qubits": num_qubits, "success": True}
+    except Exception as e:
+        return {"error": str(e), "success": False}
+
+@app.post("/simulate-custom")
+def simulate_custom(req: CustomCircuitRequest):
+    """Simulate a user-built custom circuit."""
+    try:
+        num_qubits = req.num_qubits
+        qc = QuantumCircuit(num_qubits)
+        
+        for gate_op in req.gates:
+            apply_gate_to_circuit(qc, gate_op)
+        
+        # Statevector
+        sv_backend = Aer.get_backend('statevector_simulator')
+        state_qc = qc.copy()
+        sv_job = sv_backend.run(transpile(state_qc, sv_backend))
+        statevector = sv_job.result().get_statevector()
+        bloch_vectors = get_bloch_vectors(statevector, num_qubits)
+        
+        # QASM
+        measure_qc = qc.copy()
+        measure_qc.add_register(qc._layout if hasattr(qc, '_layout') else None)
+        measure_qc = QuantumCircuit(num_qubits, num_qubits)
+        for gate_op in req.gates:
+            apply_gate_to_circuit(measure_qc, gate_op)
+        measure_qc.measure(list(range(num_qubits)), list(range(num_qubits)))
+        
+        qasm_backend = Aer.get_backend('qasm_simulator')
+        qasm_job = qasm_backend.run(transpile(measure_qc, qasm_backend), shots=req.shots)
+        counts = qasm_job.result().get_counts(measure_qc)
+        total = sum(counts.values())
+        probabilities = {k: v / total for k, v in sorted(counts.items())}
+        
+        return {
+            "probabilities": probabilities,
+            "bloch_vectors": bloch_vectors,
+            "num_qubits": num_qubits,
+            "success": True
+        }
+    except Exception as e:
+        return {"error": str(e), "success": False}
+
+@app.post("/preview-circuit")
+def preview_circuit(req: CustomCircuitRequest):
+    """Lightweight endpoint: returns just the Bloch vector for real-time preview."""
+    try:
+        num_qubits = req.num_qubits
+        qc = QuantumCircuit(num_qubits)
+        for gate_op in req.gates:
+            apply_gate_to_circuit(qc, gate_op)
+        
+        sv_backend = Aer.get_backend('statevector_simulator')
+        sv_job = sv_backend.run(transpile(qc, sv_backend))
+        statevector = sv_job.result().get_statevector()
+        bloch_vectors = get_bloch_vectors(statevector, num_qubits)
+        
+        return {"bloch_vectors": bloch_vectors, "success": True}
+    except Exception as e:
+        return {"error": str(e), "success": False}
+
+@app.post("/check-challenge")
+def check_challenge(req: ChallengeCheckRequest):
+    """Check if user's circuit matches the target Bloch vector. Returns fidelity score."""
+    try:
+        num_qubits = req.num_qubits
+        qc = QuantumCircuit(num_qubits)
+        
+        for gate_op in req.gates:
+            apply_gate_to_circuit(qc, gate_op)
+        
+        sv_backend = Aer.get_backend('statevector_simulator')
+        sv_job = sv_backend.run(transpile(qc, sv_backend))
+        statevector = sv_job.result().get_statevector()
+        bloch_vectors = get_bloch_vectors(statevector, num_qubits)
+        
+        # Calculate fidelity as 1 - distance between Bloch vectors
+        user_vec = np.array([bloch_vectors[0]['x'], bloch_vectors[0]['y'], bloch_vectors[0]['z']])
+        target_vec = np.array([req.target_vector['x'], req.target_vector['y'], req.target_vector['z']])
+        
+        distance = np.linalg.norm(user_vec - target_vec)
+        max_distance = 2.0  # Maximum distance on Bloch sphere
+        fidelity = max(0, 1 - distance / max_distance) * 100
+        
+        return {
+            "fidelity": round(float(fidelity), 1),
+            "user_vector": bloch_vectors[0],
+            "target_vector": req.target_vector,
+            "gate_count": len(req.gates),
+            "success": True,
+            "passed": fidelity >= 95
         }
     except Exception as e:
         return {"error": str(e), "success": False}
