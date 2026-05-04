@@ -39,6 +39,60 @@ export default function QuantumSimulator({ algorithmId, accentColor = '#00ffaa' 
   const [stepMode, setStepMode] = useState(false);
   const [steps, setSteps] = useState<any[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
+  const [backends, setBackends] = useState<any[]>([]);
+  const [selectedBackend, setSelectedBackend] = useState("simulator");
+  const [lastGesture, setLastGesture] = useState<string | null>(null);
+
+  // Listen for hand gestures
+  useEffect(() => {
+    let gestureTimeout: NodeJS.Timeout;
+    const handleHandData = (e: any) => {
+      const results = e.detail;
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) return;
+      
+      const landmarks = results.multiHandLandmarks[0];
+      const thumbTip = landmarks[4];
+      const indexTip = landmarks[8];
+      const distance = Math.sqrt(Math.pow(thumbTip.x - indexTip.x, 2) + Math.pow(thumbTip.y - indexTip.y, 2));
+
+      // Pinch -> Reset (but only if we're not already running)
+      if (distance < 0.05 && !running) {
+        setLastGesture("PINCH: RESETTING");
+        setResults(null);
+        setSteps([]);
+        clearTimeout(gestureTimeout);
+        gestureTimeout = setTimeout(() => setLastGesture(null), 2000);
+      }
+
+      // Peace -> Hadamard
+      const middleTip = landmarks[12];
+      const isIndexUp = indexTip.y < landmarks[6].y;
+      const isMiddleUp = middleTip.y < landmarks[10].y;
+      const isRingDown = landmarks[16].y > landmarks[14].y;
+      
+      if (isIndexUp && isMiddleUp && isRingDown && !running && algorithmId !== "bell_state") {
+        setLastGesture("PEACE: APPLYING H");
+        runSimulation(); // Trigger a new simulation run
+        clearTimeout(gestureTimeout);
+        gestureTimeout = setTimeout(() => setLastGesture(null), 2000);
+      }
+    };
+
+    window.addEventListener('spatial-hand-data', handleHandData);
+    return () => window.removeEventListener('spatial-hand-data', handleHandData);
+  }, [running, algorithmId]);
+
+  // Fetch backends on mount
+  React.useEffect(() => {
+    fetch(`${API_BASE}/ibm-backends`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          setBackends(data.backends);
+        }
+      })
+      .catch(err => console.error("Could not fetch backends:", err));
+  }, []);
 
   const runSimulation = async () => {
     setRunning(true);
@@ -50,7 +104,7 @@ export default function QuantumSimulator({ algorithmId, accentColor = '#00ffaa' 
         const res = await fetch(`${API_BASE}/simulate-steps`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ algorithm: algorithmId, shots })
+          body: JSON.stringify({ algorithm: algorithmId, shots, backend_name: selectedBackend })
         });
         const data = await res.json();
         if (!data.success) throw new Error(data.error);
@@ -61,7 +115,7 @@ export default function QuantumSimulator({ algorithmId, accentColor = '#00ffaa' 
         const res = await fetch(`${API_BASE}/simulate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ algorithm: algorithmId, shots })
+          body: JSON.stringify({ algorithm: algorithmId, shots, backend_name: selectedBackend })
         });
         const data = await res.json();
         if (!data.success) throw new Error(data.error);
@@ -139,42 +193,103 @@ export default function QuantumSimulator({ algorithmId, accentColor = '#00ffaa' 
   const activeStepData = stepMode && steps.length > 0 ? steps[currentStep] : null;
 
   return (
-    <div className="flex flex-col gap-5 w-full">
-      {/* Controls */}
-      <div className="glass-panel p-5 flex flex-col sm:flex-row items-center gap-5">
-        <div className="flex-grow w-full sm:w-auto">
-          <div className="flex items-center justify-between mb-2">
-            <label className="font-mono text-xs text-text-dim uppercase tracking-widest">Shots</label>
-            <span className="font-mono text-sm text-text-primary">{shots.toLocaleString()}</span>
-          </div>
-          <input
-            type="range"
-            min="1" max="8192" value={shots}
-            onChange={(e) => setShots(Number(e.target.value))}
-            className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-surface-raised accent-quantum-green"
-          />
-        </div>
-        
-        {/* Step mode toggle */}
+    <div className="flex flex-col gap-6 w-full relative">
+      {/* Gesture HUD */}
+      <AnimatePresence>
+        {lastGesture && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-12 z-[110]"
+          >
+            <div className="bg-quantum-green/10 border border-quantum-green/30 backdrop-blur-md px-4 py-2 rounded-full">
+              <span className="font-mono text-[10px] font-bold text-quantum-green uppercase tracking-widest">
+                {lastGesture}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Primary Action Bar */}
+      <div className="flex items-center justify-between gap-4">
         <button
-          onClick={() => setStepMode(!stepMode)}
-          className={`px-4 py-2 rounded-lg font-mono text-xs uppercase tracking-widest border transition-all duration-300 whitespace-nowrap ${
-            stepMode 
-              ? 'border-quantum-blue/40 bg-quantum-blue/10 text-quantum-blue' 
-              : 'border-border-subtle bg-transparent text-text-dim hover:text-text-secondary'
+          onClick={() => setShowSettings(!showSettings)}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl border font-mono text-[10px] uppercase tracking-widest transition-all ${
+            showSettings ? 'border-quantum-blue/40 bg-quantum-blue/5 text-quantum-blue' : 'border-border-subtle bg-transparent text-text-dim hover:text-text-primary'
           }`}
         >
-          {stepMode ? '⚡ Step Mode' : '○ Step Mode'}
+          {showSettings ? '✕ Close Settings' : '⚙ Advanced Settings'}
         </button>
 
-        <button onClick={runSimulation} disabled={running} className="btn-quantum whitespace-nowrap flex items-center gap-2">
+        <button 
+          onClick={runSimulation} 
+          disabled={running} 
+          className="btn-quantum !py-3 !px-8 !text-sm flex items-center gap-3 min-w-[200px] justify-center"
+        >
           {running ? (
-            <><svg className="animate-spin w-4 h-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>Simulating...</>
+            <><svg className="animate-spin w-4 h-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{selectedBackend !== "simulator" ? "In Queue..." : "Simulating..."}</>
           ) : (
-            <>▶ Run Simulation</>
+            <>{selectedBackend !== "simulator" ? "🚀 Run on Hardware" : "▶ Execute Simulation"}</>
           )}
         </button>
       </div>
+
+      {/* Advanced Settings Panel */}
+      <AnimatePresence>
+        {showSettings && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="glass-panel p-6 grid grid-cols-1 md:grid-cols-3 gap-8">
+              {/* Shots */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="font-mono text-[10px] text-text-dim uppercase tracking-widest">Simulation Shots</label>
+                  <span className="font-mono text-xs text-text-primary">{shots}</span>
+                </div>
+                <input
+                  type="range"
+                  min="1" max="8192" value={shots}
+                  onChange={(e) => setShots(Number(e.target.value))}
+                  className="w-full h-1 bg-surface-raised rounded-full appearance-none cursor-pointer accent-quantum-green"
+                />
+              </div>
+
+              {/* Backend */}
+              <div>
+                <label className="font-mono text-[10px] text-text-dim uppercase tracking-widest block mb-3">Compute Target</label>
+                <select 
+                  value={selectedBackend}
+                  onChange={(e) => setSelectedBackend(e.target.value)}
+                  className="w-full bg-surface-raised border border-border-subtle rounded-lg px-3 py-2 text-xs font-mono text-text-primary outline-none focus:border-quantum-green/40"
+                >
+                  <option value="simulator">💻 Local Simulator</option>
+                  {backends.map(b => (
+                    <option key={b.name} value={b.name}>⚛️ {b.name} ({b.qubits}Q)</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Step Mode */}
+              <div className="flex flex-col justify-end">
+                <button
+                  onClick={() => setStepMode(!stepMode)}
+                  className={`w-full py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-widest border transition-all ${
+                    stepMode ? 'border-quantum-blue/40 bg-quantum-blue/10 text-quantum-blue' : 'border-border-subtle text-text-dim'
+                  }`}
+                >
+                  {stepMode ? '⚡ Step Mode Enabled' : '○ Enable Step Mode'}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Step-Through Controls */}
       <AnimatePresence>

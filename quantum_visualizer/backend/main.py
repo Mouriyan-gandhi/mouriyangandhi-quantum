@@ -6,8 +6,26 @@ from qiskit import QuantumCircuit, transpile
 from qiskit_aer import Aer
 from qiskit.quantum_info import Statevector, partial_trace, DensityMatrix
 from typing import List, Optional
+import os
+from dotenv import load_dotenv
+from qiskit_ibm_runtime import QiskitRuntimeService
+
+load_dotenv()
 
 app = FastAPI()
+
+# Initialize IBM Service
+try:
+    token = os.getenv("IBM_QUANTUM_TOKEN")
+    if token:
+        service = QiskitRuntimeService(channel="ibm_quantum_platform", token=token)
+        print("✅ IBM Quantum Service connected successfully!")
+    else:
+        service = None
+        print("⚠️ No IBM Quantum Token found in .env")
+except Exception as e:
+    service = None
+    print(f"❌ IBM Quantum Connection failed: {e}")
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,6 +38,26 @@ app.add_middleware(
 class SimulationRequest(BaseModel):
     algorithm: str
     shots: int = 1024
+    backend_name: Optional[str] = "simulator" # "simulator" or real backend like "ibm_osaka"
+
+@app.get("/ibm-backends")
+def get_ibm_backends():
+    if not service:
+        return {"error": "IBM Service not initialized", "success": False}
+    try:
+        # Get common free backends
+        backends = service.backends(simulator=False, operational=True)
+        backend_list = []
+        for b in backends:
+            backend_list.append({
+                "name": b.name,
+                "qubits": b.num_qubits,
+                "status": b.status().status_msg,
+                "pending_jobs": b.status().pending_jobs
+            })
+        return {"backends": backend_list, "success": True}
+    except Exception as e:
+        return {"error": str(e), "success": False}
 
 class GateOp(BaseModel):
     gate: str  # H, X, Y, Z, CX, CZ, T, S, RX, RY, RZ
@@ -169,24 +207,48 @@ def simulate(req: SimulationRequest):
         if state_qc is None:
             return {"error": "Unknown algorithm", "success": False}
         
-        # Statevector simulation
+        # 1. Statevector simulation (Always local for Bloch Sphere visualization)
         sv_backend = Aer.get_backend('statevector_simulator')
         sv_job = sv_backend.run(transpile(state_qc, sv_backend))
         statevector = sv_job.result().get_statevector(state_qc)
         bloch_vectors = get_bloch_vectors(statevector, num_qubits)
         
-        # QASM simulation
-        qasm_backend = Aer.get_backend('qasm_simulator')
-        qasm_job = qasm_backend.run(transpile(measure_qc, qasm_backend), shots=req.shots)
-        counts = qasm_job.result().get_counts(measure_qc)
-        total = sum(counts.values())
-        probabilities = {k: v / total for k, v in sorted(counts.items())}
-        
+        # 2. Probability simulation (Local or Real Hardware)
+        if req.backend_name == "simulator" or not service:
+            # QASM simulation (Local)
+            qasm_backend = Aer.get_backend('qasm_simulator')
+            qasm_job = qasm_backend.run(transpile(measure_qc, qasm_backend), shots=req.shots)
+            counts = qasm_job.result().get_counts(measure_qc)
+            total = sum(counts.values())
+            probabilities = {k: v / total for k, v in sorted(counts.items())}
+        else:
+            # REAL HARDWARE / IBM CLOUD SIMULATOR
+            from qiskit_ibm_runtime import SamplerV2 as Sampler
+            from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+            
+            ibm_backend = service.backend(req.backend_name)
+            pm = generate_preset_pass_manager(optimization_level=1, backend=ibm_backend)
+            isa_circuit = pm.run(measure_qc)
+            
+            sampler = Sampler(mode=ibm_backend)
+            job = sampler.run([isa_circuit], shots=req.shots)
+            print(f"🚀 Job submitted to {req.backend_name}: {job.job_id()}")
+            
+            # Wait for results (Note: In a production app, we would use a webhook or polling)
+            result = job.result()
+            # SamplerV2 returns PubResult objects
+            pub_result = result[0]
+            counts = pub_result.data.meas.get_counts() # Assuming classical bits are named 'meas'
+            
+            total = sum(counts.values())
+            probabilities = {k: v / total for k, v in sorted(counts.items())}
+
         return {
             "algorithm": req.algorithm,
             "probabilities": probabilities,
             "bloch_vectors": bloch_vectors,
             "num_qubits": num_qubits,
+            "backend_used": req.backend_name,
             "success": True
         }
     except Exception as e:
@@ -273,29 +335,43 @@ def simulate_custom(req: CustomCircuitRequest):
     """Simulate a user-built custom circuit."""
     try:
         num_qubits = req.num_qubits
-        qc = QuantumCircuit(num_qubits)
         
+        # 1. Statevector (for Bloch Spheres)
+        qc_state = QuantumCircuit(num_qubits)
         for gate_op in req.gates:
-            apply_gate_to_circuit(qc, gate_op)
+            apply_gate_to_circuit(qc_state, gate_op)
         
-        # Statevector
         sv_backend = Aer.get_backend('statevector_simulator')
-        state_qc = qc.copy()
-        sv_job = sv_backend.run(transpile(state_qc, sv_backend))
+        sv_job = sv_backend.run(transpile(qc_state, sv_backend))
         statevector = sv_job.result().get_statevector()
         bloch_vectors = get_bloch_vectors(statevector, num_qubits)
         
-        # QASM
-        measure_qc = qc.copy()
-        measure_qc.add_register(qc._layout if hasattr(qc, '_layout') else None)
-        measure_qc = QuantumCircuit(num_qubits, num_qubits)
+        # 2. Probability counts (Local or Real)
+        # Create a circuit with both quantum and classical registers for measurement
+        qc_measure = QuantumCircuit(num_qubits, num_qubits)
         for gate_op in req.gates:
-            apply_gate_to_circuit(measure_qc, gate_op)
-        measure_qc.measure(list(range(num_qubits)), list(range(num_qubits)))
+            apply_gate_to_circuit(qc_measure, gate_op)
         
-        qasm_backend = Aer.get_backend('qasm_simulator')
-        qasm_job = qasm_backend.run(transpile(measure_qc, qasm_backend), shots=req.shots)
-        counts = qasm_job.result().get_counts(measure_qc)
+        if req.backend_name == "simulator" or not service:
+            qc_measure.measure(range(num_qubits), range(num_qubits))
+            qasm_backend = Aer.get_backend('qasm_simulator')
+            qasm_job = qasm_backend.run(transpile(qc_measure, qasm_backend), shots=req.shots)
+            counts = qasm_job.result().get_counts()
+        else:
+            # Real hardware path
+            from qiskit_ibm_runtime import SamplerV2 as Sampler
+            from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+            
+            ibm_backend = service.backend(req.backend_name)
+            pm = generate_preset_pass_manager(optimization_level=1, backend=ibm_backend)
+            isa_circuit = pm.run(qc_measure)
+            
+            sampler = Sampler(mode=ibm_backend)
+            job = sampler.run([isa_circuit], shots=req.shots)
+            result = job.result()
+            pub_result = result[0]
+            counts = pub_result.data.meas.get_counts()
+
         total = sum(counts.values())
         probabilities = {k: v / total for k, v in sorted(counts.items())}
         
@@ -306,24 +382,8 @@ def simulate_custom(req: CustomCircuitRequest):
             "success": True
         }
     except Exception as e:
-        return {"error": str(e), "success": False}
-
-@app.post("/preview-circuit")
-def preview_circuit(req: CustomCircuitRequest):
-    """Lightweight endpoint: returns just the Bloch vector for real-time preview."""
-    try:
-        num_qubits = req.num_qubits
-        qc = QuantumCircuit(num_qubits)
-        for gate_op in req.gates:
-            apply_gate_to_circuit(qc, gate_op)
-        
-        sv_backend = Aer.get_backend('statevector_simulator')
-        sv_job = sv_backend.run(transpile(qc, sv_backend))
-        statevector = sv_job.result().get_statevector()
-        bloch_vectors = get_bloch_vectors(statevector, num_qubits)
-        
-        return {"bloch_vectors": bloch_vectors, "success": True}
-    except Exception as e:
+        import traceback
+        print(traceback.format_exc())
         return {"error": str(e), "success": False}
 
 @app.post("/check-challenge")
@@ -332,7 +392,6 @@ def check_challenge(req: ChallengeCheckRequest):
     try:
         num_qubits = req.num_qubits
         qc = QuantumCircuit(num_qubits)
-        
         for gate_op in req.gates:
             apply_gate_to_circuit(qc, gate_op)
         
@@ -341,13 +400,14 @@ def check_challenge(req: ChallengeCheckRequest):
         statevector = sv_job.result().get_statevector()
         bloch_vectors = get_bloch_vectors(statevector, num_qubits)
         
-        # Calculate fidelity as 1 - distance between Bloch vectors
+        # Calculate fidelity (1 - distance)
+        # Use first qubit for the single-qubit challenges
         user_vec = np.array([bloch_vectors[0]['x'], bloch_vectors[0]['y'], bloch_vectors[0]['z']])
         target_vec = np.array([req.target_vector['x'], req.target_vector['y'], req.target_vector['z']])
         
         distance = np.linalg.norm(user_vec - target_vec)
-        max_distance = 2.0  # Maximum distance on Bloch sphere
-        fidelity = max(0, 1 - distance / max_distance) * 100
+        # Fidelity normalized to 100%
+        fidelity = max(0, 1 - (distance / 2.0)) * 100
         
         return {
             "fidelity": round(float(fidelity), 1),
@@ -358,4 +418,6 @@ def check_challenge(req: ChallengeCheckRequest):
             "passed": fidelity >= 95
         }
     except Exception as e:
+        import traceback
+        print(traceback.format_exc())
         return {"error": str(e), "success": False}

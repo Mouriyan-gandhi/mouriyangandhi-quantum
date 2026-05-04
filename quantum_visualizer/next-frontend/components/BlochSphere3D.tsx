@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useMemo } from "react";
+import React, { useRef, useMemo, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Text } from "@react-three/drei";
 import * as THREE from "three";
@@ -212,6 +212,31 @@ interface BlochSphere3DProps {
 }
 
 export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = "Q0", size = 240 }: BlochSphere3DProps) {
+  const [spatialRotation, setSpatialRotation] = useState({ x: 0, y: 0 });
+  
+  // Listen for hand data
+  useEffect(() => {
+    const handleHandData = (e: any) => {
+      const results = e.detail;
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const hand = results.multiHandLandmarks[0];
+        // Use index finger tip (8) and wrist (0) to calculate orientation
+        if (hand && hand[8]) {
+          const x = (hand[8].x - 0.5) * 2;
+          const y = (hand[8].y - 0.5) * 2;
+          
+          setSpatialRotation({
+            x: y * Math.PI, // Map Y hand to X rotation
+            y: x * Math.PI  // Map X hand to Y rotation
+          });
+        }
+      }
+    };
+
+    window.addEventListener('spatial-hand-data', handleHandData);
+    return () => window.removeEventListener('spatial-hand-data', handleHandData);
+  }, []);
+
   // Map Bloch vector: Qiskit uses (x,y,z) where z is |0⟩-|1⟩ axis
   // Three.js Y-up: map z→y, y→z, x→x
   const target: [number, number, number] = [blochVector.x, blochVector.z, blochVector.y];
@@ -220,7 +245,7 @@ export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = 
     <div className="flex flex-col items-center gap-2">
       <div
         style={{ width: size, height: size }}
-        className="rounded-2xl overflow-hidden border border-border-subtle bg-void/50"
+        className="rounded-2xl overflow-hidden border border-border-subtle bg-void/50 relative"
       >
         <Canvas
           camera={{ position: [1.8, 1.4, 1.8], fov: 40 }}
@@ -231,25 +256,32 @@ export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = 
           <pointLight position={[10, 10, 10]} intensity={0.5} />
           <pointLight position={[-10, -10, -10]} intensity={0.2} />
 
-          <TranslucentSphere />
-          <WireframeSphere />
-          <EquatorCircle axis="xz" color="#00ffaa" opacity={0.08} />
-          <EquatorCircle axis="xy" color="#00b4ff" opacity={0.06} />
-          <EquatorCircle axis="yz" color="#ff3c8e" opacity={0.06} />
-          <AxisLines />
-          <AxisLabels />
-          <StateVector target={target} color={color} />
+          <group rotation={[spatialRotation.x, spatialRotation.y, 0]}>
+            <TranslucentSphere />
+            <WireframeSphere />
+            <EquatorCircle axis="xz" color="#00ffaa" opacity={0.08} />
+            <EquatorCircle axis="xy" color="#00b4ff" opacity={0.06} />
+            <EquatorCircle axis="yz" color="#ff3c8e" opacity={0.06} />
+            <AxisLines />
+            <AxisLabels />
+            <StateVector target={target} color={color} />
+          </group>
 
           <OrbitControls
             enableZoom={true}
             enablePan={false}
             minDistance={2.5}
             maxDistance={6}
-            autoRotate
+            autoRotate={!spatialRotation.x && !spatialRotation.y}
             autoRotateSpeed={0.5}
             dampingFactor={0.1}
           />
         </Canvas>
+        
+        {/* Spatial Indicator */}
+        <div className="absolute top-2 right-2 pointer-events-none">
+          <div className={`w-1.5 h-1.5 rounded-full bg-quantum-green animate-pulse opacity-0 transition-opacity ${spatialRotation.x ? 'opacity-100' : ''}`} />
+        </div>
       </div>
       <span className="font-mono text-xs text-text-dim">{label}</span>
     </div>
