@@ -117,6 +117,25 @@ export default function WaveInterferometer() {
 
   return (
     <div className="flex flex-col gap-8 max-w-5xl mx-auto w-full p-4">
+      {/* Metaphor Explanation */}
+      <div className="bg-card rounded-lg p-6 border border-border-subtle">
+        <h2 className="text-xl font-semibold mb-3 text-quantum-violet">🌊 Wave Interference Metaphor</h2>
+        <p className="text-text-secondary mb-4">
+          Quantum amplitudes behave like <span className="tooltip" title="Waves that can add together constructively or destructively">interfering waves</span>. 
+          The <span className="tooltip" title="The 'height' of the wave, representing probability amplitude">amplitude</span> of each path contributes to the final probability through interference.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div>
+            <h4 className="font-medium text-text-primary mb-2">Real Part (Cosine Waves)</h4>
+            <p className="text-text-dim">Represents the cosine component of quantum amplitudes. Like light waves, these interfere to create bright and dark patterns.</p>
+          </div>
+          <div>
+            <h4 className="font-medium text-text-primary mb-2">Imaginary Part (Sine Waves)</h4>
+            <p className="text-text-dim">Represents the sine component. The phase difference between real and imaginary parts creates the full quantum interference effect.</p>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Real Part Chart */}
         <div className="flex flex-col gap-2">

@@ -7,10 +7,10 @@ export default function GroverMazePage() {
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold tracking-tight mb-2 text-glow text-[#00b4ff]">Grover's Search Maze</h1>
         <p className="text-text-secondary max-w-2xl mx-auto">
-          Instead of checking every room one by one (which takes $O(N)$ steps), Grover's algorithm uses quantum interference. 
+          Instead of checking every room one by one (which takes {"$O(N)$"} steps), Grover's algorithm uses quantum interference. 
           The <strong>Oracle</strong> flips the phase of the target room (making its amplitude negative). 
           Then, the <strong>Diffusion</strong> operator amplifies the negative amplitude while shrinking the others. 
-          This finds the room in just $O(\sqrt{N})$ steps!
+          This finds the room in just {"$O(\\sqrt{N})$"} steps!
         </p>
       </div>
       

@@ -56,6 +56,25 @@ export default function GroverMaze() {
 
   return (
     <div className="flex flex-col gap-8 max-w-5xl mx-auto w-full p-4">
+      {/* Metaphor Explanation */}
+      <div className="bg-card rounded-lg p-6 border border-border-subtle">
+        <h2 className="text-xl font-semibold mb-3 text-quantum-violet">🏁 Grover's Maze Metaphor</h2>
+        <p className="text-text-secondary mb-4">
+          Imagine searching a maze with <span className="tooltip" title="Quantum superposition allows checking multiple rooms simultaneously">quantum superposition</span>. 
+          The <span className="tooltip" title="Marks the target room with a phase flip">oracle</span> identifies the goal, and <span className="tooltip" title="Amplifies the target amplitude while suppressing others">diffusion</span> increases the probability of finding it.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div>
+            <h4 className="font-medium text-text-primary mb-2">Oracle Phase</h4>
+            <p className="text-text-dim">The quantum oracle "marks" the target room by flipping its phase (negative amplitude). Like placing a signpost in the maze.</p>
+          </div>
+          <div>
+            <h4 className="font-medium text-text-primary mb-2">Diffusion Phase</h4>
+            <p className="text-text-dim">The diffusion operator amplifies the marked room's amplitude while reducing others. Like quantum interference guiding you toward the goal.</p>
+          </div>
+        </div>
+      </div>
+
       {/* Controls & Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="glass-panel p-6 flex flex-col justify-center">
