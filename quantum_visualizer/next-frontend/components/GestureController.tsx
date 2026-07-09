@@ -31,7 +31,7 @@ export default function GestureController({ onHandData, onGesture, active = true
   const webcamRef = useRef<Webcam>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isLoaded, setIsLoaded] = useState(false);
-  const requestRef = useRef<number>();
+  const requestRef = useRef<number | null>(null);
 
   const onResults = useCallback((results: any) => {
     if (!canvasRef.current || !webcamRef.current?.video) return;

@@ -27,13 +27,21 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
   const [checking, setChecking] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [hasWon, setHasWon] = useState(false);
+  const [selectedQubit, setSelectedQubit] = useState(0);
 
   const allowedGates = ALL_GATES.filter((g) => challenge.allowedGates.includes(g.id));
 
   const addGate = (gateId: string) => {
-    if (circuit.length >= challenge.maxGates) return;
+    if (circuit.length >= challenge.maxGates + 10) return; // Allow some overflow for learning
     const isMulti = ["CX", "CZ", "SWAP"].includes(gateId);
-    const qubits = isMulti ? [0, 1] : [0];
+    
+    let qubits = [selectedQubit];
+    if (isMulti) {
+      // For multi-qubit gates, use selected as control, next as target (circular)
+      const target = (selectedQubit + 1) % challenge.numQubits;
+      qubits = [selectedQubit, target];
+    }
+    
     setCircuit((prev) => [...prev, { gate: gateId, qubits }]);
     setCheckResult(null);
   };
@@ -68,7 +76,7 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
         const gateCount = circuit.length;
         let stars = 1;
         if (gateCount <= challenge.maxGates) stars = 3;
-        else if (gateCount <= challenge.maxGates + 1) stars = 2;
+        else if (gateCount <= challenge.maxGates + 2) stars = 2;
 
         setHasWon(true);
 
@@ -124,11 +132,31 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
       {/* Gate Palette */}
       <div className="glass-panel p-5">
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <p className="font-mono text-[10px] text-text-dim uppercase tracking-widest">Gate Hotbar</p>
-            <span className="font-mono text-[10px] text-text-dim">
-              ({circuit.length}/{challenge.maxGates})
-            </span>
+          <div className="flex items-center gap-4">
+            <div className="flex flex-col">
+              <p className="font-mono text-[10px] text-text-dim uppercase tracking-widest">Gate Hotbar</p>
+              <span className="font-mono text-[10px] text-text-dim">
+                ({circuit.length}/{challenge.maxGates} Goal)
+              </span>
+            </div>
+            
+            {challenge.numQubits > 1 && (
+              <div className="flex items-center gap-2 bg-void/30 p-1 rounded-lg border border-border-subtle">
+                {[...Array(challenge.numQubits)].map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setSelectedQubit(i)}
+                    className={`px-3 py-1 rounded-md font-mono text-[10px] transition-all ${
+                      selectedQubit === i 
+                        ? 'bg-white/10 text-white border border-white/20' 
+                        : 'text-text-dim hover:text-text-secondary'
+                    }`}
+                  >
+                    Q{i}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <button onClick={() => setShowHint(!showHint)}
             className="font-mono text-xs hover:opacity-80 transition-colors"
@@ -147,10 +175,10 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
           )}
         </AnimatePresence>
 
-        <div className="flex gap-2 flex-wrap mb-4">
+        <div className="flex gap-2 flex-wrap mb-6">
           {allowedGates.map((g) => (
             <button key={g.id} onClick={() => addGate(g.id)}
-              disabled={circuit.length >= challenge.maxGates || hasWon}
+              disabled={hasWon}
               className="w-14 h-14 rounded-xl border font-mono text-xl font-bold transition-all hover:scale-110 disabled:opacity-30 disabled:hover:scale-100 relative group"
               style={{ color: g.color, background: `${g.color}10`, borderColor: `${g.color}30` }}>
               {g.label}
@@ -161,47 +189,79 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
           ))}
         </div>
 
-        {/* Circuit wire */}
-        <div className="flex items-center gap-2 mb-4 min-h-[56px]">
-          <span className="font-mono text-xs text-text-dim w-8">Q0</span>
-          <div className="flex items-center gap-1.5 flex-grow relative">
-            <div className="absolute inset-y-1/2 left-0 right-0 h-[2px] bg-border-subtle -translate-y-1/2" />
-            {circuit.map((op, idx) => {
-              const gateInfo = ALL_GATES.find((g) => g.id === op.gate);
-              return (
-                <motion.div key={idx} initial={{ scale: 0, rotate: -180 }} animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                  className="w-12 h-12 rounded-xl border font-mono text-base font-bold flex items-center justify-center relative z-10"
-                  style={{ borderColor: `${gateInfo?.color || "#fff"}40`, background: `${gateInfo?.color || "#fff"}15`, color: gateInfo?.color || "#fff" }}>
-                  {op.gate}
-                </motion.div>
-              );
-            })}
-            {circuit.length === 0 && (
-              <span className="relative z-10 text-text-dim text-xs font-mono italic pl-2">
-                Click gates above ↑
-              </span>
-            )}
-          </div>
+        {/* Circuit Visualization */}
+        <div className="flex flex-col gap-4 mb-6 bg-void/20 p-4 rounded-2xl border border-border-subtle overflow-x-auto">
+          {[...Array(challenge.numQubits)].map((_, qIdx) => (
+            <div key={qIdx} className="flex items-center gap-4 min-h-[48px] relative">
+              <span className="font-mono text-xs text-text-dim w-6">Q{qIdx}</span>
+              <div className="flex items-center gap-2 flex-grow relative min-w-[400px]">
+                {/* Horizontal Wire */}
+                <div className="absolute inset-y-1/2 left-0 right-0 h-[1px] bg-white/10 -translate-y-1/2" />
+                
+                {circuit.map((op, idx) => {
+                  const gateInfo = ALL_GATES.find((g) => g.id === op.gate);
+                  const isOnThisQubit = op.qubits.includes(qIdx);
+                  const isControl = op.qubits.length > 1 && op.qubits[0] === qIdx;
+                  const isTarget = op.qubits.length > 1 && op.qubits[1] === qIdx;
+                  
+                  if (!isOnThisQubit) return <div key={idx} className="w-10 h-10" />;
+                  
+                  return (
+                    <motion.div key={idx} initial={{ scale: 0 }} animate={{ scale: 1 }}
+                      className={`w-10 h-10 rounded-lg border font-mono text-sm font-bold flex items-center justify-center relative z-10 ${
+                        isControl ? 'rounded-full scale-50' : ''
+                      }`}
+                      style={{ 
+                        borderColor: `${gateInfo?.color || "#fff"}40`, 
+                        background: isControl ? (gateInfo?.color || "#fff") : `${gateInfo?.color || "#fff"}15`, 
+                        color: isControl ? 'transparent' : (gateInfo?.color || "#fff"),
+                        boxShadow: `0 0 10px ${gateInfo?.color}20`
+                      }}>
+                      {!isControl && op.gate}
+                      {/* Vertical line for multi-qubit gates */}
+                      {(isControl || isTarget) && (
+                        <div 
+                          className="absolute w-[2px] bg-white/20 z-0" 
+                          style={{ 
+                            height: '60px', 
+                            top: isControl ? '50%' : 'auto', 
+                            bottom: isTarget ? '50%' : 'auto',
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            backgroundColor: gateInfo?.color
+                          }} 
+                        />
+                      )}
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {circuit.length === 0 && (
+            <div className="text-center py-4 text-text-dim text-xs font-mono italic">
+              Circuit is empty. Select a qubit and click gates to begin.
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2">
           <button onClick={removeLastGate} disabled={circuit.length === 0 || hasWon}
-            className="px-3 py-2 rounded-xl font-mono text-xs border border-border-subtle text-text-dim hover:text-text-secondary transition-all disabled:opacity-30">
+            className="px-4 py-2 rounded-xl font-mono text-xs border border-border-subtle text-text-dim hover:text-text-secondary transition-all disabled:opacity-30">
             ↩ Undo
           </button>
           <button onClick={clearCircuit} disabled={circuit.length === 0 || hasWon}
-            className="px-3 py-2 rounded-xl font-mono text-xs border border-border-subtle text-text-dim hover:text-quantum-pink hover:border-quantum-pink/30 transition-all disabled:opacity-30">
+            className="px-4 py-2 rounded-xl font-mono text-xs border border-border-subtle text-text-dim hover:text-quantum-pink hover:border-quantum-pink/30 transition-all disabled:opacity-30">
             ✕ Clear
           </button>
           <button onClick={checkSolution} disabled={checking || circuit.length === 0 || hasWon}
-            className="btn-quantum !py-2 !px-5 !text-xs ml-auto">
-            {checking ? "Analyzing..." : "🧪 Check Solution"}
+            className="btn-quantum !py-2 !px-6 !text-xs ml-auto">
+            {checking ? "Analyzing Quantum State..." : "🧪 Check Solution"}
           </button>
         </div>
       </div>
 
-      {/* Result */}
+      {/* Result Card */}
       <AnimatePresence>
         {checkResult && (
           <motion.div initial={{ opacity: 0, y: 20, scale: 0.95 }}
@@ -217,7 +277,7 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
                   Fidelity: {checkResult.fidelity}% · Gates used: {checkResult.gate_count}
                 </p>
                 <p className="text-3xl">
-                  {checkResult.gate_count <= challenge.maxGates ? "⭐⭐⭐" : checkResult.gate_count <= challenge.maxGates + 1 ? "⭐⭐☆" : "⭐☆☆"}
+                  {checkResult.gate_count <= challenge.maxGates ? "⭐⭐⭐" : checkResult.gate_count <= challenge.maxGates + 2 ? "⭐⭐☆" : "⭐☆☆"}
                 </p>
               </div>
             ) : (
@@ -227,6 +287,7 @@ export default function ChallengeArena({ challenge, chapterColor, onComplete }: 
                 <p className="text-text-secondary text-sm">
                   Fidelity: {checkResult.fidelity}% — you need ≥95%. Keep trying!
                 </p>
+                {checkResult.error && <p className="text-red-400 text-xs mt-2">{checkResult.error}</p>}
               </div>
             )}
           </motion.div>

@@ -2,7 +2,7 @@
 
 import React, { useRef, useMemo, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Text } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
 /* ─── Translucent Sphere Shell ─── */
@@ -91,17 +91,30 @@ function AxisLines() {
   );
 }
 
-/* ─── Axis Labels ─── */
-function AxisLabels() {
-  const labelStyle = { fontSize: 0.12, color: "#7a7a8e", anchorX: "center" as const, anchorY: "middle" as const };
+/* ─── Axis Labels — native DOM overlay (avoids troika-three-text material.onBuild error) ─── */
+function AxisLabelsOverlay({ size }: { size: number }) {
+  // Positions are approximate 2D projections for a fixed camera at [1.8,1.4,1.8]
+  // These give a consistent feel without any R3F Text component
+  const scale = size / 240;
+  const labels = [
+    { text: "|0⟩",  top: "4%",   left: "46%" },
+    { text: "|1⟩",  top: "90%",  left: "46%" },
+    { text: "|+⟩",  top: "42%",  left: "86%" },
+    { text: "|-⟩",  top: "42%",  left: "4%"  },
+    { text: "|i⟩",  top: "58%",  left: "72%" },
+    { text: "|-i⟩", top: "30%",  left: "18%" },
+  ];
   return (
     <>
-      <Text position={[0, 1.5, 0]} {...labelStyle}>|0⟩</Text>
-      <Text position={[0, -1.5, 0]} {...labelStyle}>|1⟩</Text>
-      <Text position={[1.5, 0, 0]} {...labelStyle}>|+⟩</Text>
-      <Text position={[-1.5, 0, 0]} {...labelStyle}>|-⟩</Text>
-      <Text position={[0, 0, 1.5]} {...labelStyle}>|i⟩</Text>
-      <Text position={[0, 0, -1.5]} {...labelStyle}>|-i⟩</Text>
+      {labels.map((l) => (
+        <div
+          key={l.text}
+          className="absolute font-mono text-text-dim pointer-events-none select-none"
+          style={{ top: l.top, left: l.left, fontSize: `${10 * scale}px`, transform: "translate(-50%,-50%)" }}
+        >
+          {l.text}
+        </div>
+      ))}
     </>
   );
 }
@@ -263,7 +276,6 @@ export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = 
             <EquatorCircle axis="xy" color="#00b4ff" opacity={0.06} />
             <EquatorCircle axis="yz" color="#ff3c8e" opacity={0.06} />
             <AxisLines />
-            <AxisLabels />
             <StateVector target={target} color={color} />
           </group>
 
@@ -278,6 +290,9 @@ export default function BlochSphere3D({ blochVector, color = "#00ffaa", label = 
           />
         </Canvas>
         
+        {/* Axis Labels — DOM overlay avoids troika material error */}
+        <AxisLabelsOverlay size={size} />
+
         {/* Spatial Indicator */}
         <div className="absolute top-2 right-2 pointer-events-none">
           <div className={`w-1.5 h-1.5 rounded-full bg-quantum-green animate-pulse opacity-0 transition-opacity ${spatialRotation.x ? 'opacity-100' : ''}`} />

@@ -25,10 +25,10 @@ export default function XPCounter({ amount, show, color = "#00ffaa" }: XPCounter
       {visible && (
         <motion.div
           className="fixed top-1/2 left-1/2 z-[100] pointer-events-none"
-          initial={{ opacity: 0, y: 0, x: "-50%", scale: 0.5 }}
-          animate={{ opacity: 1, y: -80, scale: 1.2 }}
-          exit={{ opacity: 0, y: -160, scale: 0.8 }}
-          transition={{ duration: 1.5, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ opacity: 0, y: -40, x: "-50%", scale: 0.5 }}
+          animate={{ opacity: 1, y: -160, scale: 1.2 }}
+          exit={{ opacity: 0, y: -240, scale: 0.8 }}
+          transition={{ duration: 2.0, ease: [0.22, 1, 0.36, 1] }}
         >
           <div
             className="font-mono text-4xl font-bold tracking-tight"

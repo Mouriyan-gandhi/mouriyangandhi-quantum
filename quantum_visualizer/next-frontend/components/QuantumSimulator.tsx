@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -32,19 +32,20 @@ interface SimProps {
 }
 
 export default function QuantumSimulator({ algorithmId, accentColor = '#00ffaa' }: SimProps) {
-  const [shots, setShots] = useState(1024);
-  const [running, setRunning] = useState(false);
-  const [results, setResults] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [stepMode, setStepMode] = useState(false);
-  const [steps, setSteps] = useState<any[]>([]);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [backends, setBackends] = useState<any[]>([]);
-  const [selectedBackend, setSelectedBackend] = useState("simulator");
-  const [lastGesture, setLastGesture] = useState<string | null>(null);
+  const [shots, setShots] = React.useState(1024);
+  const [running, setRunning] = React.useState(false);
+  const [results, setResults] = React.useState<any>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [stepMode, setStepMode] = React.useState(false);
+  const [steps, setSteps] = React.useState<any[]>([]);
+  const [currentStep, setCurrentStep] = React.useState(0);
+  const [backends, setBackends] = React.useState<any[]>([]);
+  const [selectedBackend, setSelectedBackend] = React.useState("simulator");
+  const [lastGesture, setLastGesture] = React.useState<string | null>(null);
+  const [showSettings, setShowSettings] = React.useState(false);
 
   // Listen for hand gestures
-  useEffect(() => {
+  React.useEffect(() => {
     let gestureTimeout: NodeJS.Timeout;
     const handleHandData = (e: any) => {
       const results = e.detail;

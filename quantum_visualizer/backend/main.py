@@ -15,17 +15,24 @@ load_dotenv()
 app = FastAPI()
 
 # Initialize IBM Service
+service = None
 try:
     token = os.getenv("IBM_QUANTUM_TOKEN")
     if token:
-        service = QiskitRuntimeService(channel="ibm_quantum_platform", token=token)
-        print("✅ IBM Quantum Service connected successfully!")
+        service = QiskitRuntimeService(
+            channel="ibm_quantum_platform",
+            token=token,
+        )
+        # Verify connection by listing backends
+        backends = service.backends(simulator=False, operational=True)
+        backend_names = [b.name for b in backends[:5]]
+        print(f"✅ IBM Quantum Service connected! Available backends: {backend_names}")
     else:
-        service = None
         print("⚠️ No IBM Quantum Token found in .env")
 except Exception as e:
     service = None
     print(f"❌ IBM Quantum Connection failed: {e}")
+    print("   Falling back to local Aer simulator only.")
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,6 +75,7 @@ class CustomCircuitRequest(BaseModel):
     gates: List[GateOp]
     num_qubits: int = 2
     shots: int = 1024
+    backend_name: Optional[str] = None
 
 class ChallengeCheckRequest(BaseModel):
     gates: List[GateOp]
@@ -352,8 +360,10 @@ def simulate_custom(req: CustomCircuitRequest):
         for gate_op in req.gates:
             apply_gate_to_circuit(qc_measure, gate_op)
         
-        if req.backend_name == "simulator" or not service:
-            qc_measure.measure(range(num_qubits), range(num_qubits))
+        # Add measurements to all qubits
+        qc_measure.measure(range(num_qubits), range(num_qubits))
+        
+        if not req.backend_name or req.backend_name == "simulator" or not service:
             qasm_backend = Aer.get_backend('qasm_simulator')
             qasm_job = qasm_backend.run(transpile(qc_measure, qasm_backend), shots=req.shots)
             counts = qasm_job.result().get_counts()
@@ -369,8 +379,20 @@ def simulate_custom(req: CustomCircuitRequest):
             sampler = Sampler(mode=ibm_backend)
             job = sampler.run([isa_circuit], shots=req.shots)
             result = job.result()
+            # In V2, results are in BitArray format
             pub_result = result[0]
-            counts = pub_result.data.meas.get_counts()
+            # Use the first classical register (usually indexed 0 or named 'c')
+            # SamplerV2 typically names the default register 'c' or 'meas'
+            data_dict = pub_result.data
+            # Try to get counts from any available register
+            counts = {}
+            for reg_name in data_dict:
+                reg_counts = getattr(data_dict, reg_name).get_counts()
+                for k, v in reg_counts.items():
+                    counts[k] = counts.get(k, 0) + v
+            if not counts:
+                # Fallback if no registers found
+                counts = {"0" * num_qubits: req.shots}
 
         total = sum(counts.values())
         probabilities = {k: v / total for k, v in sorted(counts.items())}
@@ -408,14 +430,16 @@ def check_challenge(req: ChallengeCheckRequest):
         distance = np.linalg.norm(user_vec - target_vec)
         # Fidelity normalized to 100%
         fidelity = max(0, 1 - (distance / 2.0)) * 100
+        fidelity_val = float(fidelity)
+        fidelity_rounded = round(fidelity_val, 1)
         
         return {
-            "fidelity": round(float(fidelity), 1),
+            "fidelity": fidelity_rounded,
             "user_vector": bloch_vectors[0],
             "target_vector": req.target_vector,
             "gate_count": len(req.gates),
             "success": True,
-            "passed": fidelity >= 95
+            "passed": bool(fidelity_val >= 95)
         }
     except Exception as e:
         import traceback

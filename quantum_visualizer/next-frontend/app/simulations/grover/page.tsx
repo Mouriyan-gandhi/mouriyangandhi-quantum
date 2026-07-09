@@ -28,7 +28,7 @@ export default function GroverPage() {
             Grover&apos;s <span className="text-quantum-green">Search</span>
           </h1>
           <p className="text-text-secondary text-lg max-w-2xl leading-relaxed">
-            Finding a needle in a haystack with quadratic speedup. From O(N) to O(√N) using amplitude amplification.
+            Finding a needle in a haystack with quadratic speedup. From O(N) to O(&#x221A;N) using amplitude amplification.
           </p>
         </div>
       </motion.div>
@@ -54,7 +54,7 @@ export default function GroverPage() {
           </p>
           <div className="mt-auto pt-4 border-t border-border-subtle">
             <p className="font-mono text-[10px] text-text-dim uppercase tracking-widest">Optimal Iterations</p>
-            <p className="text-text-secondary text-sm mt-1">For N items, repeat Oracle+Diffuser ~π√N/4 times for peak probability.</p>
+            <p className="text-text-secondary text-sm mt-1">For N items, repeat Oracle+Diffuser ~&#x03C0;&#x221A;N/4 times for peak probability.</p>
           </div>
         </motion.div>
       </div>

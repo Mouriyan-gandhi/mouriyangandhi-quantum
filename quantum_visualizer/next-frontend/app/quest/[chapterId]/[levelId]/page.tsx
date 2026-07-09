@@ -168,10 +168,10 @@ export default function LevelPage({ params }: { params: Promise<{ chapterId: str
               >
                 🏆
               </motion.div>
-              <h2 className="text-3xl font-bold tracking-tight mb-2" style={{ color: level.color }}>
+              <h2 className="text-4xl font-bold tracking-tight mb-4" style={{ color: level.color }}>
                 Mission Complete!
               </h2>
-              <p className="text-text-secondary text-lg mb-4">{level.title} — {level.subtitle}</p>
+              <p className="text-text-secondary text-lg mb-8">{level.title} — {level.subtitle}</p>
 
               {/* Stars */}
               <motion.div
