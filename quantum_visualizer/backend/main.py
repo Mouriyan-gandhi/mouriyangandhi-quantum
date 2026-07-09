@@ -4,8 +4,9 @@ from pydantic import BaseModel
 import numpy as np
 from qiskit import QuantumCircuit, transpile
 from qiskit_aer import Aer
-from qiskit.quantum_info import Statevector, partial_trace, DensityMatrix
+from qiskit.quantum_info import Statevector, partial_trace, DensityMatrix, hellinger_fidelity
 from typing import List, Optional
+from qiskit_aer.noise import NoiseModel, depolarizing_error, pauli_error, thermal_relaxation_error
 import os
 from dotenv import load_dotenv
 from qiskit_ibm_runtime import QiskitRuntimeService
@@ -46,6 +47,8 @@ class SimulationRequest(BaseModel):
     algorithm: str
     shots: int = 1024
     backend_name: Optional[str] = "simulator" # "simulator" or real backend like "ibm_osaka"
+    noise_model: Optional[str] = None
+    noise_level: Optional[float] = 0.05
 
 @app.get("/ibm-backends")
 def get_ibm_backends():
@@ -76,6 +79,16 @@ class CustomCircuitRequest(BaseModel):
     num_qubits: int = 2
     shots: int = 1024
     backend_name: Optional[str] = None
+    noise_model: Optional[str] = None
+    noise_level: Optional[float] = 0.05
+
+class PerformanceReportRequest(BaseModel):
+    algorithm: Optional[str] = None
+    gates: Optional[List[GateOp]] = None
+    num_qubits: int = 2
+    shots: int = 1024
+    noise_model: str = "depolarizing"
+    noise_level: float = 0.05
 
 class ChallengeCheckRequest(BaseModel):
     gates: List[GateOp]
@@ -441,6 +454,117 @@ def check_challenge(req: ChallengeCheckRequest):
             "success": True,
             "passed": bool(fidelity_val >= 95)
         }
+    except Exception as e:
+        import traceback
+        print(traceback.format_exc())
+        return {"error": str(e), "success": False}
+
+def build_noise_model(model_type, error_rate):
+    noise_model = NoiseModel()
+    if model_type == "depolarizing":
+        error_1q = depolarizing_error(error_rate, 1)
+        error_2q = depolarizing_error(error_rate * 2, 2)
+        noise_model.add_all_qubit_quantum_error(error_1q, ['u1', 'u2', 'u3', 'rx', 'ry', 'rz', 'h', 'x', 'y', 'z'])
+        noise_model.add_all_qubit_quantum_error(error_2q, ['cx', 'cz', 'swap', 'cp'])
+    elif model_type == "bit_flip":
+        error_1q = pauli_error([('X', error_rate), ('I', 1 - error_rate)])
+        error_2q = error_1q.tensor(error_1q)
+        noise_model.add_all_qubit_quantum_error(error_1q, ['u1', 'u2', 'u3', 'rx', 'ry', 'rz', 'h', 'x', 'y', 'z'])
+        noise_model.add_all_qubit_quantum_error(error_2q, ['cx', 'cz', 'swap', 'cp'])
+    elif model_type == "phase_flip":
+        error_1q = pauli_error([('Z', error_rate), ('I', 1 - error_rate)])
+        error_2q = error_1q.tensor(error_1q)
+        noise_model.add_all_qubit_quantum_error(error_1q, ['u1', 'u2', 'u3', 'rx', 'ry', 'rz', 'h', 'x', 'y', 'z'])
+        noise_model.add_all_qubit_quantum_error(error_2q, ['cx', 'cz', 'swap', 'cp'])
+    elif model_type == "thermal":
+        # Simplified thermal relaxation approximation
+        t1, t2 = 50e-3, 30e-3 # ms
+        time_1q, time_2q = 0.05e-3, 0.2e-3 # ms
+        scale = max(0.001, 1 - error_rate*10) 
+        t1, t2 = t1*scale, t2*scale
+        error_1q = thermal_relaxation_error(t1, t2, time_1q)
+        error_2q = thermal_relaxation_error(t1, t2, time_2q).expand(thermal_relaxation_error(t1, t2, time_2q))
+        noise_model.add_all_qubit_quantum_error(error_1q, ['u1', 'u2', 'u3', 'rx', 'ry', 'rz', 'h', 'x', 'y', 'z'])
+        noise_model.add_all_qubit_quantum_error(error_2q, ['cx', 'cz', 'swap', 'cp'])
+    return noise_model
+
+@app.post("/performance-report")
+def performance_report(req: PerformanceReportRequest):
+    try:
+        num_qubits = req.num_qubits
+        qc = QuantumCircuit(num_qubits, num_qubits)
+        
+        if req.algorithm:
+            _, _, num_qubits, gate_sequence = build_algorithm_circuit(req.algorithm)
+            qc = QuantumCircuit(num_qubits, num_qubits)
+            for gate_info in gate_sequence:
+                # Need to map dict back to GateOp or just apply directly
+                g = gate_info["gate"]
+                qs = gate_info["qubits"]
+                if "CNOT" in g or "CX" in g: qc.cx(qs[0], qs[1])
+                elif "CZ" in g: qc.cz(qs[0], qs[1])
+                elif g == "H": 
+                    for q in qs: qc.h(q)
+                elif g == "X": 
+                    for q in qs: qc.x(q)
+                elif g == "Z": 
+                    for q in qs: qc.z(q)
+                elif "CP" in g:
+                    angle = np.pi/2 if "π/2" in g else np.pi/4
+                    qc.cp(angle, qs[0], qs[1])
+                elif g == "SWAP": qc.swap(qs[0], qs[1])
+        elif req.gates:
+            for gate_op in req.gates:
+                apply_gate_to_circuit(qc, gate_op)
+        
+        # Calculate depth and gate counts
+        depth = qc.depth()
+        ops = qc.count_ops()
+        multi_qubit_gates = sum(count for gate, count in ops.items() if gate in ['cx', 'cz', 'swap', 'cp'])
+        
+        qc.measure(range(num_qubits), range(num_qubits))
+        
+        qasm_backend = Aer.get_backend('qasm_simulator')
+        
+        # 1. Ideal run
+        ideal_job = qasm_backend.run(transpile(qc, qasm_backend), shots=req.shots)
+        ideal_counts = ideal_job.result().get_counts()
+        total_ideal = sum(ideal_counts.values())
+        ideal_probs = {k: v / total_ideal for k, v in sorted(ideal_counts.items())}
+        
+        # 2. Noisy run
+        noise_model = build_noise_model(req.noise_model, req.noise_level)
+        noisy_job = qasm_backend.run(transpile(qc, qasm_backend), shots=req.shots, noise_model=noise_model)
+        noisy_counts = noisy_job.result().get_counts()
+        total_noisy = sum(noisy_counts.values())
+        noisy_probs = {k: v / total_noisy for k, v in sorted(noisy_counts.items())}
+        
+        # 3. Fidelity (Hellinger)
+        fidelity = hellinger_fidelity(ideal_counts, noisy_counts)
+        
+        # Format results
+        all_states = sorted(list(set(list(ideal_probs.keys()) + list(noisy_probs.keys()))))
+        comparison = []
+        for state in all_states:
+            comparison.append({
+                "state": state,
+                "ideal": ideal_probs.get(state, 0.0),
+                "noisy": noisy_probs.get(state, 0.0)
+            })
+            
+        return {
+            "success": True,
+            "metrics": {
+                "fidelity": round(fidelity, 4),
+                "depth": depth,
+                "total_gates": sum(ops.values()),
+                "multi_qubit_gates": multi_qubit_gates,
+                "noise_model": req.noise_model,
+                "noise_level": req.noise_level
+            },
+            "comparison": comparison
+        }
+        
     except Exception as e:
         import traceback
         print(traceback.format_exc())
