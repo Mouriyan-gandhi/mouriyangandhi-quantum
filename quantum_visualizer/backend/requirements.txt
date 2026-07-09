@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic
+numpy
+qiskit
+qiskit-aer
+qiskit-ibm-runtime
+python-dotenv

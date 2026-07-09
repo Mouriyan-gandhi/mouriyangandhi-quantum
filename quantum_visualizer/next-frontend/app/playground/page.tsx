@@ -48,6 +48,20 @@ export default function PlaygroundPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedQubit, setSelectedQubit] = useState(0);
   const [selectedTarget, setSelectedTarget] = useState(1);
+  const [backends, setBackends] = useState<any[]>([]);
+  const [selectedBackend, setSelectedBackend] = useState("simulator");
+
+  // Fetch backends on mount
+  React.useEffect(() => {
+    fetch(`${API_BASE}/ibm-backends`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          setBackends(data.backends);
+        }
+      })
+      .catch(err => console.error("Could not fetch backends:", err));
+  }, []);
 
   const addGate = useCallback(
     (gateId: string, isMulti: boolean) => {
@@ -78,7 +92,12 @@ export default function PlaygroundPage() {
       const res = await fetch(`${API_BASE}/simulate-custom`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gates: circuit, num_qubits: numQubits, shots: 1024 }),
+        body: JSON.stringify({ 
+          gates: circuit, 
+          num_qubits: numQubits, 
+          shots: 1024,
+          backend_name: selectedBackend 
+        }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
@@ -222,21 +241,34 @@ export default function PlaygroundPage() {
 
         {/* Circuit Wires + Run */}
         <motion.div {...fadeUp(0.2)} className="lg:col-span-2 glass-panel p-5 flex flex-col gap-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-4">
             <h2 className="font-mono text-xs text-text-dim uppercase tracking-widest">Circuit</h2>
-            <div className="flex gap-2">
+            
+            <div className="flex items-center gap-3 flex-grow lg:flex-none">
+              <select 
+                value={selectedBackend}
+                onChange={(e) => setSelectedBackend(e.target.value)}
+                className="bg-surface-raised border border-border-subtle rounded-lg px-2 py-1.5 text-[11px] font-mono text-text-primary focus:outline-none focus:border-quantum-violet/50 transition-all min-w-[140px]"
+              >
+                <option value="simulator">💻 Simulator</option>
+                {backends.map(b => (
+                  <option key={b.name} value={b.name}>⚛️ {b.name} ({b.qubits}Q)</option>
+                ))}
+              </select>
+
               <button
                 onClick={clearCircuit}
                 className="px-3 py-1.5 rounded-lg font-mono text-xs uppercase tracking-widest border border-border-subtle text-text-dim hover:text-quantum-pink hover:border-quantum-pink/30 transition-all"
               >
                 Clear
               </button>
+              
               <button
                 onClick={runCircuit}
                 disabled={running || circuit.length === 0}
-                className="btn-quantum !py-2 !px-4 !text-xs"
+                className="btn-quantum !py-1.5 !px-4 !text-xs min-w-[120px]"
               >
-                {running ? "Running..." : "▶ Execute"}
+                {running ? (selectedBackend === "simulator" ? "Running..." : "Queued...") : (selectedBackend === "simulator" ? "▶ Execute" : "🚀 Run on IBM")}
               </button>
             </div>
           </div>
